@@ -23,15 +23,17 @@ With widescreen on, the camera sees more of the world at the sides instead
 of stretching the picture. Objects at the new edges stay drawn rather than
 popping out. The HUD moves to the window edges: the Shine, coin, red coin
 and blue coin counters, the life meter, timers and the FLUDD gauge each keep
-their own corner. The message ticker stays centered. Fades and wipes,
-including the iris, door and tile transitions, cover the whole window. The
-title card's bars and opening curtains also reach the window edges.
+their own corner. The message ticker stays centered. Plain fades cover the
+whole window. Shaped wipes (the iris, spiral, door and tile transitions)
+keep their original round shapes in the center while their black reaches
+the window edges. The title card's bars and opening curtains also reach the
+window edges.
 
 The pause menu, map, dialogue, save screens, file select and options keep
-their original proportions in the center of the window. The pause dimming,
-the map's paper and the episode select's bands still cover the whole
-window. Movies play at
-their original shape with bars at the sides. The blue screen shown when the
+their original 4:3 proportions in the center of the window. The pause
+dimming and the episode select's bands still cover the whole window; the
+scene stays visible beside the map. Movies play at their original shape
+with bars at the sides. The blue screen shown when the
 camera is inside a wall fills the window.
 
 Interpolation and internal resolution change only how the game is shown.
@@ -65,9 +67,10 @@ python gcnllr/tools/title.py --title title.json package --work-root "$work" --ou
 The engine verifies the disc and boot regions against `title.json` and
 generates native code from the original executable. `runtime/hooks.py`
 wraps the original functions listed in `runtime/HOOKMAP.md` with the
-presentation code in `runtime/presentation.c`. Its only guest write is the
-main camera's aspect, guarded by object identity and expected value and
-restored at the end of every frame. With widescreen off it does nothing.
+presentation code in `runtime/presentation.c`. Its guest writes (the main
+camera's aspect and the wipe renderer's size) are guarded by object
+identity and expected value and restored at the end of every frame. With
+widescreen off it does nothing.
 
 `tests/presentation_harness.c` pins the presentation rules on the host
 against a synthetic memory image, with no game data:
