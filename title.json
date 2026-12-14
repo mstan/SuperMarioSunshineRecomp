@@ -15,6 +15,7 @@
   "application": {
     "executable": "SuperMarioSunshine",
     "profile_name": "SuperMarioSunshine",
+    "pipeline_manifest": "shaders/pipelines.json",
     "players": 1,
     "native_fps": 30,
     "internal_scale": 1,
