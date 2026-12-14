@@ -404,8 +404,18 @@ u32 sms_wipe_copy_begin(DrNativeCpu *cpu,u8 *mem) {
     if (cpu->lr==DOOR_COPY_RETURN) span=(float)(w>>2);
     else if (cpu->lr==DOOR_COPY_RETURN_B && left<w) span=(float)(w-left);
     if (!width) return UINT32_MAX;
-    const float ax=k*span/(float)width;
-    const float bx=(float)left*k-ax*(float)(left&1023u);
+    float ax=k*span/(float)width;
+    float bx=(float)left*k-ax*(float)(left&1023u);
+    if (span!=(float)width) {
+        /* A door strip's redraw ends inside an EFB column; the engine rounds
+         * copy edges to the nearest column, so take the inner whole columns
+         * or the cleared remainder of the outer one shows as a dark line at
+         * internal resolutions above 1x. */
+        const float x0=ceilf((float)left*k-1e-3f),x1=floorf(((float)left+span)*k+1e-3f);
+        if (!(x1>x0)) return UINT32_MAX;
+        ax=(x1-x0)/(float)width;
+        bx=x0-ax*(float)(left&1023u);
+    }
     return dr_native_copy_view_begin(cpu,ax,bx);
 }
 

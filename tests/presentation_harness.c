@@ -311,8 +311,8 @@ int main(void) {
                     {0x8018255Cu,1088u,64u,544.f,576.f},  /* tile past 1023 (wrapped) */
                     {0x80181214u,0u,160u,0.f,160.f},      /* door strip: W/4 of hx */
                     {0x80181030u,960u,160u,480.f,640.f},  /* right door strip at 3W/4 */
-                    {0x80181214u,0u,160u,0.f,297.f*640.f/1190.f},       /* 1190: up to 1190 >> 2 */
-                    {0x80181030u,892u,160u,892.f*640.f/1190.f,640.f},   /* 1190: 892 to the edge */
+                    {0x80181214u,0u,160u,0.f,159.f},      /* 1190: up to 1190 >> 2 = EFB 159.7, inner column */
+                    {0x80181030u,892u,160u,480.f,640.f},  /* 1190: 892 (EFB 479.7) to the edge */
                 };
                 for (unsigned i=0;i<6;++i) {
                     if (i==4) { wr(W,4,1190);wr(W+8,4,595);wipe.written[0]=1190;wipe.written[2]=595; }
