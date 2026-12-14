@@ -49,6 +49,22 @@ void dr_native_ui_view_end(DrNativeCpu *c,uint32_t t) {
     --depth; cur_s=stack_s[t]; cur_a=stack_a[t];
 }
 
+static u32 copy_depth;
+static float copy_ax=1.f,copy_bx=0.f,copy_stack[8][2];
+uint32_t dr_native_copy_view_begin(DrNativeCpu *c,float ax,float bx) {
+    (void)c;
+    if (ax==1.f && bx==0.f && !copy_depth) return UINT32_MAX;
+    if (!(ax>0.f) || copy_depth>=8u) { printf("FAIL copy begin %g %g\n",ax,bx); ++failures; return UINT32_MAX; }
+    copy_stack[copy_depth][0]=copy_ax;copy_stack[copy_depth][1]=copy_bx;copy_ax=ax;copy_bx=bx;
+    return copy_depth++;
+}
+void dr_native_copy_view_end(DrNativeCpu *c,uint32_t t) {
+    (void)c;
+    if (t==UINT32_MAX) return;
+    if (t+1u!=copy_depth) { printf("FAIL copy end token=%u depth=%u\n",t,copy_depth); ++failures; return; }
+    --copy_depth;copy_ax=copy_stack[t][0];copy_bx=copy_stack[t][1];
+}
+
 /* ---- checks -------------------------------------------------------------- */
 #define CHECK(cond,...) do { if (!(cond)) { printf("FAIL %s:%d ",__FILE__,__LINE__); printf(__VA_ARGS__); printf("\n"); ++failures; } } while (0)
 
@@ -102,7 +118,8 @@ static void setup(void) {
     memset(&cpu,0,sizeof cpu);
     cpu.mem1=ram;cpu.mem1_size=0x01800000u;mem=ram;
     memset(&cam,0,sizeof cam);memset(&ui,0,sizeof ui);reset_ui();
-    depth=0;cur_s=1.f;cur_a=0.f;stores=0;begins=0;
+    memset(&wipe,0,sizeof wipe);
+    depth=0;cur_s=1.f;cur_a=0.f;stores=0;begins=0;copy_depth=0;copy_ax=1.f;copy_bx=0.f;
     /* director with mSetupDone, gpCamera with both vtables and G */
     wr(DIRECTOR+0x260,1,1);
     wr(G_CAMERA,4,CAMERA);wr(CAMERA,4,VT_POLAR_CAMERA);wr(CAMERA+0x20,4,VT_POLAR_JSTAGE);
@@ -272,6 +289,155 @@ int main(void) {
         sms_scope_begin(&cpu,mem,KIND_FADER,fd);
         CHECK(fd[0]==UINT32_MAX && depth==0,"gameLoop fader scoped");
         sms_scope_end(&cpu,mem,fd);cpu.lr=0;
+    }
+
+    /* 10. Shaped wipes: the wiper space widens for one fader draw, its
+     * copies follow, and everything is restored; Off writes nothing. */
+    {
+        const u32 W=HX_WIPER;
+        const u32 callers[2]={0u,GAMELOOP_FADER_RETURN};
+        for (unsigned k=0;k<2;++k) {
+            setup();aspect_now=2.f;
+            wr(W,4,640);wr(W+4,4,448);wr(W+8,4,320);wr(W+12,4,224);
+            u32 fd[8];cpu.lr=callers[k];
+            if (!k) frame_begin();
+            sms_scope_begin(&cpu,mem,KIND_FADER,fd);
+            CHECK(rd(W,4)==1280u && rd(W+8,4)==640u,"caller %u widened %u/%u",k,rd(W,4),rd(W+8,4));
+            CHECK(copy_depth==0,"caller %u copy view outside a copy %u",k,copy_depth);
+            {   /* (EFB left, EFB right) the engine copies for a guest (left, width); the
+                 * copy-source register holds left & 1023. */
+                static const struct { u32 lr,left,width; float x0,x1; } cp[6]={
+                    {0x8018255Cu,128u,64u,64.f,96.f},     /* tile: its own hx width */
+                    {0x8018255Cu,1088u,64u,544.f,576.f},  /* tile past 1023 (wrapped) */
+                    {0x80181214u,0u,160u,0.f,160.f},      /* door strip: W/4 of hx */
+                    {0x80181030u,960u,160u,480.f,640.f},  /* right door strip at 3W/4 */
+                    {0x80181214u,0u,160u,0.f,297.f*640.f/1190.f},       /* 1190: up to 1190 >> 2 */
+                    {0x80181030u,892u,160u,892.f*640.f/1190.f,640.f},   /* 1190: 892 to the edge */
+                };
+                for (unsigned i=0;i<6;++i) {
+                    if (i==4) { wr(W,4,1190);wr(W+8,4,595);wipe.written[0]=1190;wipe.written[2]=595; }
+                    const u32 save=cpu.lr;cpu.lr=cp[i].lr;cpu.gpr[4]=cp[i].left;cpu.gpr[6]=cp[i].width;
+                    const u32 t=sms_wipe_copy_begin(&cpu,mem);
+                    const float src=(float)(cp[i].left&1023u);
+                    const float x0=copy_ax*src+copy_bx,x1=copy_ax*(src+(float)cp[i].width)+copy_bx;
+                    CHECK(copy_depth<=1 && fabsf(x0-cp[i].x0)<1e-3f && fabsf(x1-cp[i].x1)<1e-3f,
+                          "copy %u maps to %g..%g",i,x0,x1);
+                    dr_native_copy_view_end(&cpu,t);cpu.lr=save;
+                }
+                wr(W,4,1280);wr(W+8,4,640);wipe.written[0]=1280;wipe.written[2]=640;
+            }
+            cpu.fpr[1].lane[0]=100.0;cpu.fpr[2].lane[0]=50.0;
+            sms_wipe_radius(&cpu,mem,1,2);
+            const float r=sqrtf(640.f*640.f+224.f*224.f)/sqrtf(320.f*320.f+224.f*224.f);
+            CHECK(fabs(cpu.fpr[1].lane[0]-(double)(100.f*r))<1e-3 && fabs(cpu.fpr[2].lane[0]-(double)(50.f*r))<1e-3,
+                  "radius scale %g %g",cpu.fpr[1].lane[0],cpu.fpr[2].lane[0]);
+            sms_scope_end(&cpu,mem,fd);cpu.lr=0;
+            if (!k) frame_end();
+            CHECK(rd(W,4)==640u && rd(W+8,4)==320u && copy_depth==0 && depth==0,"caller %u restore %u/%u",k,rd(W,4),rd(W+8,4));
+        }
+        /* Off: no write, no copy view, radius untouched. */
+        setup();aspect_now=1.f;
+        wr(W,4,640);wr(W+4,4,448);wr(W+8,4,320);wr(W+12,4,224);stores=0;
+        {   u32 fd[8];cpu.lr=0;frame_begin();sms_scope_begin(&cpu,mem,KIND_FADER,fd);
+            cpu.fpr[1].lane[0]=100.0;sms_wipe_radius(&cpu,mem,1,1);
+            CHECK(cpu.fpr[1].lane[0]==100.0,"off radius %g",cpu.fpr[1].lane[0]);
+            sms_scope_end(&cpu,mem,fd);frame_end(); }
+        cpu.gpr[4]=128;
+        CHECK(sms_wipe_copy_begin(&cpu,mem)==UINT32_MAX,"off copy view");
+        CHECK(stores==0 && copy_depth==0,"off wipe stores=%u copies=%u",stores,copy_depth);
+        /* Stale widened width from a mid-draw checkpoint: repaired at Off. */
+        setup();aspect_now=1.f;
+        wr(W,4,1280);wr(W+4,4,448);wr(W+8,4,640);wr(W+12,4,224);
+        {   u32 fd[8];cpu.lr=GAMELOOP_FADER_RETURN;sms_scope_begin(&cpu,mem,KIND_FADER,fd);sms_scope_end(&cpu,mem,fd);cpu.lr=0; }
+        CHECK(rd(W,4)==640u && rd(W+8,4)==320u,"stale wiper %u/%u",rd(W,4),rd(W+8,4));
+        /* An abandoned draw never compounds. */
+        setup();aspect_now=2.f;
+        wr(W,4,640);wr(W+4,4,448);wr(W+8,4,320);wr(W+12,4,224);
+        {   u32 a1[8],a2[8];cpu.lr=GAMELOOP_FADER_RETURN;
+            sms_scope_begin(&cpu,mem,KIND_FADER,a1);copy_depth=0;copy_ax=1.f;   /* fallback reset */
+            sms_scope_begin(&cpu,mem,KIND_FADER,a2);
+            CHECK(rd(W,4)==1280u,"abandoned draw compounds %u",rd(W,4));
+            sms_scope_end(&cpu,mem,a2);cpu.lr=0; }
+        CHECK(rd(W,4)==640u,"abandoned restore %u",rd(W,4));
+        /* An unknown width is left alone. */
+        setup();aspect_now=2.f;
+        wr(W,4,700);wr(W+4,4,448);wr(W+8,4,351);wr(W+12,4,224);stores=0;
+        {   u32 fd[8];cpu.lr=GAMELOOP_FADER_RETURN;sms_scope_begin(&cpu,mem,KIND_FADER,fd);sms_scope_end(&cpu,mem,fd);cpu.lr=0; }
+        CHECK(stores==0,"unknown wiper written %u",stores);
+    }
+
+    /* 11. Game over: the mask aspect gets the widened proportion, restored. */
+    {
+        const u32 W=HX_WIPER;
+        setup();aspect_now=1.75f;
+        wr(W,4,640);wr(W+4,4,448);wr(W+8,4,320);wr(W+12,4,224);wr(IMG_WX,2,256);
+        u32 fd[8];cpu.lr=GAMELOOP_FADER_RETURN;
+        sms_scope_begin(&cpu,mem,KIND_FADER,fd);
+        CHECK(rd(W,4)==1120u,"1.75 widened %u",rd(W,4));
+        cpu.lr=0x80182000u;
+        u32 t=sms_wipe_texture_begin(&cpu,mem);sms_wipe_texture_end(&cpu,mem,t);
+        CHECK(rd(IMG_WX,2)==256u,"other caller changed img_wx %u",rd(IMG_WX,2));
+        cpu.lr=GAMEOVER_TEX_RETURN;
+        t=sms_wipe_texture_begin(&cpu,mem);sms_wipe_texture_end(&cpu,mem,t);
+        /* (1120/448=2) / (img_wx'/wy) == (1120/640) * (640/448=1) / (256/wy) */
+        CHECK(rd(IMG_WX,2)==293u,"game-over img_wx %u",rd(IMG_WX,2));
+        sms_scope_end(&cpu,mem,fd);cpu.lr=0;
+        CHECK(rd(IMG_WX,2)==256u && rd(W,4)==640u,"game-over restore %u %u",rd(IMG_WX,2),rd(W,4));
+    }
+
+    /* 13. Spiral: zoomed by height (odd for 480, even for 448), restored;
+     * a stale zoom is repaired at Off. */
+    {
+        const u32 W=HX_WIPER;
+        static const u32 heights[2]={480u,448u},zoomed[2]={241u,224u};
+        for (unsigned k=0;k<2;++k) {
+            setup();aspect_now=2.f;
+            wr(W,4,640);wr(W+4,4,heights[k]);wr(W+8,4,320);wr(W+12,4,heights[k]/2u);wr(W+0x11,1,7);
+            u32 fd[8];cpu.lr=GAMELOOP_FADER_RETURN;
+            sms_scope_begin(&cpu,mem,KIND_FADER,fd);
+            CHECK(rd(W,4)==640u && rd(W+4,4)==zoomed[k] && rd(W+12,4)==zoomed[k]/2u,"spiral %u zoom %u/%u",k,rd(W,4),rd(W+4,4));
+            cpu.gpr[4]=128;cpu.lr=0x8018255Cu;
+            CHECK(sms_wipe_copy_begin(&cpu,mem)==UINT32_MAX,"spiral copy view");
+            cpu.fpr[1].lane[0]=100.0;sms_wipe_radius(&cpu,mem,1,1);
+            CHECK(cpu.fpr[1].lane[0]==100.0,"spiral radius scaled");
+            cpu.lr=GAMELOOP_FADER_RETURN;
+            sms_scope_end(&cpu,mem,fd);cpu.lr=0;
+            CHECK(rd(W+4,4)==heights[k] && rd(W+12,4)==heights[k]/2u,"spiral %u restore %u",k,rd(W+4,4));
+            setup();aspect_now=1.f;
+            wr(W,4,640);wr(W+4,4,zoomed[k]);wr(W+8,4,320);wr(W+12,4,zoomed[k]/2u);
+            cpu.lr=GAMELOOP_FADER_RETURN;sms_scope_begin(&cpu,mem,KIND_FADER,fd);sms_scope_end(&cpu,mem,fd);cpu.lr=0;
+            CHECK(rd(W+4,4)==heights[k] && rd(W+12,4)==heights[k]/2u,"stale spiral %u repaired to %u",k,rd(W+4,4));
+        }
+    }
+
+    /* 14. Sweeps: the original arc magnified about the window centre. */
+    {
+        const u32 W=HX_WIPER;
+        setup();aspect_now=2.f;
+        wr(W,4,640);wr(W+4,4,448);wr(W+8,4,320);wr(W+12,4,224);wr(W+0x11,1,9);
+        u32 fd[8];cpu.lr=GAMELOOP_FADER_RETURN;
+        sms_scope_begin(&cpu,mem,KIND_FADER,fd);
+        cpu.fpr[1].lane[0]=1280.0+200.0;cpu.fpr[2].lane[0]=300.0;cpu.fpr[3].lane[0]=900.0;cpu.fpr[4].lane[0]=650.0;
+        sms_wipe_sweep(&cpu,mem);
+        CHECK(cpu.fpr[1].lane[0]==1680.0 && cpu.fpr[2].lane[0]==376.0 && cpu.fpr[3].lane[0]==1800.0 && cpu.fpr[4].lane[0]==1300.0,
+              "sweep %g %g %g %g",cpu.fpr[1].lane[0],cpu.fpr[2].lane[0],cpu.fpr[3].lane[0],cpu.fpr[4].lane[0]);
+        sms_scope_end(&cpu,mem,fd);cpu.lr=0;
+        CHECK(rd(W,4)==640u,"sweep restore %u",rd(W,4));
+    }
+
+    /* 12. The map is one centred 4:3 pass: a full-width childless pane stays in it. */
+    setup();aspect_now=2.f;
+    {
+        u32 gs[8];
+        frame_begin();
+        cpu.gpr[3]=0x80507000u;cpu.gpr[4]=CUE_DRAW;cpu.gpr[5]=GRAPHICS;
+        sms_scope_begin(&cpu,mem,KIND_PLAIN,gs);
+        const u32 paper=pane(0,0,0,0,600,480,0);
+        u32 p[3];cpu.gpr[3]=paper;cpu.gpr[4]=0;cpu.gpr[5]=0;sms_pane_begin(&cpu,mem,p);
+        CHECK(cur_s==0.5f && cur_a==0.f && depth==1,"map paper not centred %g %g %u",cur_s,cur_a,depth);
+        sms_pane_end(&cpu,mem,p);
+        sms_scope_end(&cpu,mem,gs);frame_end();
+        CHECK(depth==0,"map scopes open %u",depth);
     }
 
     printf(failures ? "presentation harness: %u failure(s)\n" : "presentation harness: pass\n",failures);

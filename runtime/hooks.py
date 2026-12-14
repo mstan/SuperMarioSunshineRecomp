@@ -21,6 +21,10 @@ def after_dol(output, profile, options):
     u32 sms_scope[8];
     sms_scope_begin(cpu,mem,{kind},sms_scope);""", "sms_scope_end(cpu,mem,sms_scope);")
 
+    def radius(first, count):
+        return ("    extern void sms_wipe_radius(DrNativeCpu*,u8*,unsigned,unsigned);\n"
+                f"    sms_wipe_radius(cpu,mem,{first},{count});")
+
     hooks = {
         # TMarDirector::direct: widen the main camera for the whole frame
         # (movement, culling, projection, effects), restore on every exit.
@@ -42,6 +46,24 @@ def after_dol(output, profile, options):
     extern void dr_native_ui_view_end(DrNativeCpu*,u32);
     const u32 sms_emitter=sms_emitter_begin(cpu,mem);""",
                        "dr_native_ui_view_end(cpu,sms_emitter);"),
+        # Wipe circles keep their size relative to the widened wiper space so
+        # the opened shape still reaches the window corners.
+        "0x801817A4": (radius(1, 1), ""),   # Hxs1_Circle(radius)
+        "0x801813D4": (radius(1, 2), ""),   # Hxs2_Circle(alpha, inner, outer)
+        "0x8017F30C": (radius(3, 1), ""),   # Hxs1_Test1(x, y, radius)
+        # Hxs1_Test2: the sweeps cover the widened window.
+        "0x8017E810": ("""    extern void sms_wipe_sweep(DrNativeCpu*,u8*);
+    sms_wipe_sweep(cpu,mem);""", ""),
+        # Hx_GetFrBuffer: wipe copies read the columns their redraw covers.
+        "0x80182A20": ("""    extern u32 sms_wipe_copy_begin(DrNativeCpu*,u8*);
+    extern void dr_native_copy_view_end(DrNativeCpu*,u32);
+    const u32 sms_copy=sms_wipe_copy_begin(cpu,mem);""",
+                       "dr_native_copy_view_end(cpu,sms_copy);"),
+        # Hgx_init_tobj_resource: the game-over mask's aspect input.
+        "0x80182B58": ("""    extern u32 sms_wipe_texture_begin(DrNativeCpu*,u8*);
+    extern void sms_wipe_texture_end(DrNativeCpu*,u8*,u32);
+    const u32 sms_texture=sms_wipe_texture_begin(cpu,mem);""",
+                       "sms_wipe_texture_end(cpu,mem,sms_texture);"),
     }
     for address, kind in (
         ("0x8014083C", KIND_HUD),             # TGCConsole2::perform (HUD, ticker)
@@ -54,7 +76,7 @@ def after_dol(output, profile, options):
         ("0x80151C88", KIND_MENU),            # TTalk2D2::perform (dialogue)
         ("0x80162028", KIND_MENU),            # TCardSave::perform
         ("0x8016CBA8", KIND_MENU),            # TCardLoad::perform (file select, options)
-        ("0x801791D0", KIND_MENU),            # TGuide::perform (map)
+        ("0x801791D0", KIND_PLAIN),           # TGuide::perform (map, 4:3 as a whole)
         ("0x802A98B0", KIND_PLAIN),           # TTHPRender::perform (movies)
         ("0x80183060", KIND_PLAIN),           # TMovieSubTitle::perform
         ("0x802963F0", KIND_PLAIN),           # TNintendo2D::perform (logo)
