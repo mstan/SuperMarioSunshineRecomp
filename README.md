@@ -3,12 +3,51 @@
 This private GameCube title uses [gcnllr](https://github.com/mstan/gcnllr)
 and the shared recomp-ui launcher. It targets the original USA disc
 (`GMSE01`, revision 0). Select the matching disc image and GameCube IPL
-in the launcher.
+in the launcher. Open Mods to change the presentation.
 
 ## Playing
 
-The game runs at its original 30 fps on a 60 Hz display with the
-original 4:3 framing and stock controller behavior.
+You supply your own Super Mario Sunshine (USA) disc image. The launcher
+verifies it and builds nothing from any other copy of the game.
+
+Fresh profiles use Fit to screen, 60 fps presentation and 2x internal
+resolution. The game still updates at 30 fps.
+
+| Setting | Choices | Notes |
+| --- | --- | --- |
+| Widescreen | Fit to screen, 16:9, 21:9, 32:9, Off | Fit to screen follows the window shape as you resize it. The fixed ratios keep that shape inside the window. Off restores the original framing exactly. |
+| Frame interpolation | Native, 60 fps, 120 fps, Display refresh | Generated frames are added between the game's own frames. Native turns this off. Display refresh uses the primary monitor's rate, up to 360 Hz. |
+| Internal resolution | 1x to 4x | Renders the game at a multiple of its original 640x448 picture. |
+
+With widescreen on, the camera sees more of the world at the sides instead
+of stretching the picture. Objects at the new edges stay drawn rather than
+popping out. The HUD moves to the window edges: the Shine, coin, red coin
+and blue coin counters, the life meter, timers and the FLUDD gauge each keep
+their own corner. The message ticker stays centered. Fades and wipes,
+including the iris, door and tile transitions, cover the whole window. The
+title card's bars and opening curtains also reach the window edges.
+
+The pause menu, map, dialogue, save screens, file select and options keep
+their original proportions in the center of the window. The pause dimming,
+the map's paper and the episode select's bands still cover the whole
+window. Movies play at
+their original shape with bars at the sides. The blue screen shown when the
+camera is inside a wall fills the window.
+
+Interpolation and internal resolution change only how the game is shown.
+Generated frames are estimated from the picture, so fast camera turns and
+growing banners such as "GO!" can show faint ghosting at 60 fps and above.
+Widescreen never changes the game's speed or saves, but the game treats the
+wider view as on screen: characters at the new edges are animated as if in
+view, and the few behaviours the game reserves for off-screen enemies (such
+as recycling one to spawn another) wait until they leave the wider view.
+Off plays exactly as the original.
+
+Turn on Gameplay Diagnostics in the launcher to record a session while you
+play. The recording keeps your controller input and the window shape for
+each frame, so the same play can be replayed later for a bug report.
+Recording only observes; the game runs the same with it on or off. Saves
+stay in your profile; the recording contains no disc data.
 
 ## Developer build
 
@@ -24,10 +63,37 @@ python gcnllr/tools/title.py --title title.json package --work-root "$work" --ou
 ```
 
 The engine verifies the disc and boot regions against `title.json` and
-generates native code from the original executable. The pinned
-[sms](https://github.com/doldecomp/sms) decompilation project by the
-doldecomp contributors supplies structural annotations for the USA revision
-under [CC0 1.0](https://github.com/doldecomp/sms/blob/1ba4e45fbad1a20461c6fd151057f09267f2d5ab/LICENSE).
-Symbol names and source ranges describe the original program. They do
-not establish a matching implementation. Generated code, extracted data,
-firmware, recordings and memory cards stay outside this repository.
+generates native code from the original executable. `runtime/hooks.py`
+wraps the original functions listed in `runtime/HOOKMAP.md` with the
+presentation code in `runtime/presentation.c`. Its only guest write is the
+main camera's aspect, guarded by object identity and expected value and
+restored at the end of every frame. With widescreen off it does nothing.
+
+`tests/presentation_harness.c` pins the presentation rules on the host
+against a synthetic memory image, with no game data:
+
+```powershell
+clang -std=c11 -Wall -Wextra -Igcnllr/third_party/lle/recompiler/src -Igcnllr/include tests/presentation_harness.c -o "$work/presentation-harness.exe"
+& "$work/presentation-harness.exe"
+```
+
+The shared renderer prepares known effects before gameplay using
+`shaders/pipelines.json`. See the engine's
+[graphics preparation guide](gcnllr/docs/SHADER_PREPARATION.md) for the
+portable recipe format and update procedure.
+
+## Credits
+
+- [doldecomp/sms](https://github.com/doldecomp/sms), the Super Mario Sunshine
+  decompilation by its contributors, supplies symbol names and structure
+  annotations for the USA revision under
+  [CC0 1.0](https://github.com/doldecomp/sms/blob/1ba4e45fbad1a20461c6fd151057f09267f2d5ab/LICENSE).
+  Symbol names and source ranges describe the original program. They do
+  not establish a matching implementation.
+- [sms-pc-port](https://github.com/chasem-dev/sms-pc-port) by chasem-dev
+  (MIT) was the technique reference for the widescreen camera, HUD edge
+  anchoring, full-window fades and the title card. No code was copied; the
+  hooks here are original and target the unmodified retail executable.
+
+Generated code, extracted data, firmware, recordings and memory cards stay
+outside this repository.
