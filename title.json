@@ -1,0 +1,48 @@
+{
+  "name": "Super Mario Sunshine",
+  "disc_id": "GMSE01",
+  "revision": 0,
+  "disc_number": 0,
+  "disc_size": 1175812096,
+  "disc_sha256": "2b376a5afafb7a3f67c59dbb5405ebc6959cc48720cc017dad16ca6264e472f5",
+  "dol_sha256": "13934c863d649b1ddca1ca4d7748f49d28a571685cbee5fb1542545c32869955",
+  "apploader_sha256": "1a864e15684124c72e55abb3dc283acccc97ce3fa5dd0f60dee17317b17819ec",
+  "rel_count": 0,
+  "annotation_repository": "https://github.com/doldecomp/sms.git",
+  "annotation_commit": "1ba4e45fbad1a20461c6fd151057f09267f2d5ab",
+  "annotation_config": "config/GMSE01/config.yml",
+  "annotation_overlay": true,
+  "application": {
+    "executable": "SuperMarioSunshine",
+    "profile_name": "SuperMarioSunshine",
+    "players": 1,
+    "native_fps": 30,
+    "internal_scale": 1,
+    "interpolation_fps": 30,
+    "widescreen": false,
+    "receipt": "integrated-title/build.json"
+  },
+  "build": {
+    "recipe": "function-native",
+    "selections": {
+      "firmware_cpu": "module"
+    },
+    "function_arguments": [
+      "function_native.pad_read",
+      "function_native.no_rel",
+      "function_native.no_rel",
+      "function_native.no_wait",
+      "function_native.no_wait",
+      "function_native.no_wait",
+      "function_native.thread_save",
+      "function_native.thread_rfi"
+    ]
+  },
+  "function_native": {
+    "pad_read": "0x80351600",
+    "no_rel": 0,
+    "no_wait": 0,
+    "thread_save": "0x803487DC",
+    "thread_rfi": "0x803440B8"
+  }
+}
