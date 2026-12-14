@@ -247,17 +247,6 @@ int main(void) {
         CHECK(depth==0,"particle scopes open %u",depth);
     }
 
-    /* 7. Continuation entries interpret no registers and open nothing. */
-    setup();aspect_now=2.f;
-    cpu.continue_pc=0x80299BA4u;cpu.gpr[3]=DIRECTOR;
-    sms_frame_begin(&cpu,mem);
-    CHECK(stores==0,"continuation frame wrote %u",stores);
-    u32 cs[8];cpu.gpr[3]=CONSOLE;cpu.gpr[4]=CUE_DRAW;cpu.gpr[5]=GRAPHICS;
-    sms_scope_begin(&cpu,mem,KIND_MENU,cs);
-    CHECK(cs[0]==UINT32_MAX && depth==0,"continuation opened a scope");
-    sms_scope_end(&cpu,mem,cs);
-    cpu.continue_pc=0;
-
     /* 8. Title card: edge panes full window, their children centred. */
     setup();aspect_now=2.f;
     {

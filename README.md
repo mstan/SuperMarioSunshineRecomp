@@ -37,8 +37,8 @@ with bars at the sides. The blue screen shown when the
 camera is inside a wall fills the window.
 
 Interpolation and internal resolution change only how the game is shown.
-Generated frames are estimated from the picture, so fast camera turns and
-growing banners such as "GO!" can show faint ghosting at 60 fps and above.
+Generated frames are estimated from the picture, so fast camera turns can
+show faint ghosting at 60 fps and above.
 Widescreen never changes the game's speed or saves, but the game treats the
 wider view as on screen: characters at the new edges are animated as if in
 view, and the few behaviours the game reserves for off-screen enemies (such

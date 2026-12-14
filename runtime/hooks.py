@@ -3,10 +3,9 @@
 
 Each hooked address is a function entry (first word 7C0802A6 mflr r0,
 preceded by a blr); HOOKMAP.md lists the verified words. Entry code runs
-before the first guest instruction, so r3..r7 and lr are still the call's,
-except when the body is entered at a call-return point (cpu->continue_pc
-set after a miss, restart or checkpoint restore); the entry functions then
-open nothing and every exit stays balanced.
+before the first guest instruction, so r3..r7 and lr are still the call's.
+The engine runs neither entry nor exit code when a body resumes at a
+call-return point.
 """
 from native_hook_codegen import wrap_bodies
 

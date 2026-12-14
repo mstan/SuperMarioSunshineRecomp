@@ -80,8 +80,9 @@ the original picture magnified to cover the window.
 5. Snapshot load mid-frame with a different window shape: covered by
    the stale-expansion rule; not exercised.
 6. Bodies entered at a call-return point (cpu->continue_pc, after a miss,
-   restart or checkpoint restore) run the entry hooks with the callee's
-   registers; the hooks detect it and open nothing (engine-wide: wrap_bodies
-   places entry code before the continuation dispatch).
+   restart or interpreted stretch) run neither entry nor exit hooks
+   (engine-wide, wrap_bodies). A frame abandoned mid-call leaves its
+   camera widening to the stale-expansion rule and its UI scopes to the
+   engine's fallback reset.
 7. Header include paths: the pinned engine's
    `third_party/lle/recompiler/src` and `include`.

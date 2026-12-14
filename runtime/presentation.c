@@ -194,11 +194,9 @@ static Map graphics_map(DrNativeCpu *cpu,u8 *mem,u32 g,bool view) {
     return m;
 }
 
-/* A body entered at a call-return point (cpu->continue_pc) after a miss,
- * restart or checkpoint restore did not receive its arguments: r3..r7 and
- * lr hold whatever the callee left. The hooks run before the body's own
- * continuation dispatch, so they must not interpret registers then. */
-static bool continuation(const DrNativeCpu *cpu) { return cpu->continue_pc!=0; }
+/* Hooks run only for true calls: the engine skips both entry and exit
+ * statements when a body resumes at a call-return point, so r3..r7 and lr
+ * here are always the call's arguments. */
 
 /* ---- Main camera ------------------------------------------------------ */
 
@@ -254,7 +252,6 @@ static void camera_restore(DrNativeCpu *cpu,u8 *mem) {
 /* TMarDirector::direct entry/exit. Before setupObjects has run, gpCamera
  * may still name the previous director's freed camera: leave it alone. */
 void sms_frame_begin(DrNativeCpu *cpu,u8 *mem) {
-    if (continuation(cpu)) return;
     const u32 director=cpu->gpr[3];
     reset_ui();
     ++ui.frame;
@@ -356,7 +353,7 @@ static void wipe_end(DrNativeCpu *cpu,u8 *mem) {
 }
 
 static bool wipe_widened(DrNativeCpu *cpu,u8 *mem) {
-    return wipe.mode==WIPE_WIDEN && !continuation(cpu) &&
+    return wipe.mode==WIPE_WIDEN &&
            WORD(HX_WIPER+HX_WIDTH)==wipe.written[0];
 }
 
@@ -483,7 +480,6 @@ static void enter_pass(DrNativeCpu *cpu,u8 *mem,u32 mode,u32 *saved) {
 void sms_scope_begin(DrNativeCpu *cpu,u8 *mem,u32 kind,u32 *saved) {
     for (unsigned i=0;i<8;++i) saved[i]=UINT32_MAX;
     saved[7]=SAVED_NONE;
-    if (continuation(cpu)) return;
     if (kind==KIND_FADER && cpu->lr==GAMELOOP_FADER_RETURN) {
         /* End of the application frame: nothing may be open here. */
         reset_ui();
@@ -578,7 +574,6 @@ void sms_scope_end(DrNativeCpu *cpu,u8 *mem,const u32 *saved) {
 /* saved[0]: token, saved[1]: ownership (1 piece, 2 stretch), saved[2]: pane */
 void sms_pane_begin(DrNativeCpu *cpu,u8 *mem,u32 *saved) {
     saved[0]=UINT32_MAX;saved[1]=0;saved[2]=0;
-    if (continuation(cpu)) return;
     const u32 mode=ui.mode;
     if (mode!=MODE_HUD && mode!=MODE_MENU && mode!=MODE_TITLE) return;
     const float s=scale();
@@ -645,7 +640,7 @@ void sms_pane_end(DrNativeCpu *cpu,u8 *mem,const u32 *saved) {
 /* A 4D2 emitter follows the HUD piece it was emitted at (this or the last
  * console draw); others (menu sparkles, GO! trails) stay centered. */
 u32 sms_emitter_begin(DrNativeCpu *cpu,u8 *mem) {
-    if (!ui.particles || continuation(cpu)) return UINT32_MAX;
+    if (!ui.particles) return UINT32_MAX;
     const float s=scale();
     if (s<=1.f) return UINT32_MAX;
     const u32 emitter=cpu->gpr[3]-0x30u;
