@@ -1,6 +1,17 @@
 # Super Mario Sunshine
 
-This private GameCube title uses [gcnllr](https://github.com/mstan/gcnllr)
+> [!WARNING]
+> **Early preview — playtesters wanted**
+>
+> This game boots and appears to run well, but hasn’t been tested from start to finish.
+>
+> We’re sharing the source to show what [gcnllr](https://github.com/mstan/gcnllr) can do and find early playtesters. Build from source or [join RAID](https://discord.gg/Ad9BwSzctP) to request a playtest build.
+
+![Super Mario Sunshine gameplay](docs/preview/01-jumping-at-delfino-airstrip.jpg)
+
+<a href="docs/preview/02-peach-and-toad.jpg"><img src="docs/preview/02-peach-and-toad.jpg" width="49%" alt="Super Mario Sunshine — peach and toad"></a> <a href="docs/preview/03-at-the-waterline.jpg"><img src="docs/preview/03-at-the-waterline.jpg" width="49%" alt="Super Mario Sunshine — at the waterline"></a>
+
+This GameCube title uses [gcnllr](https://github.com/mstan/gcnllr)
 and the shared recomp-ui launcher. It targets the original USA disc
 (`GMSE01`, revision 0). Select the matching disc image and GameCube IPL
 in the launcher. Open Mods to change the presentation.
@@ -100,3 +111,13 @@ portable recipe format and update procedure.
 
 Generated code, extracted data, firmware, recordings and memory cards stay
 outside this repository.
+
+---
+
+<p align="center">
+  <sub><b>R.A.I.D. — Retro AI Development</b> · a Discord for AI-assisted retro reverse-engineering, decomp &amp; recomp</sub>
+</p>
+
+<p align="center">
+  <a href="https://discord.gg/Ad9BwSzctP"><img src=".github/raid-discord.png" alt="Join the Retro AI Development (R.A.I.D.) Discord" width="200"></a>
+</p>
